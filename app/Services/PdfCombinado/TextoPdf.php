@@ -73,10 +73,9 @@ class TextoPdf
         $imagenes = [];
 
         try {
-            foreach ($vacias as $i) {
-                $png = "{$tmp}/p" . ($i + 1) . '.png';
-                $this->gs->paginaParaOcr($pdf, $i + 1, $png);
-                if (is_file($png)) $imagenes[$i] = file_get_contents($png);
+            // Todas las páginas escaneadas a imagen con una sola llamada a Ghostscript
+            foreach ($this->gs->paginasParaOcr($pdf, array_map(fn ($i) => $i + 1, $vacias), $tmp) as $pagina => $png) {
+                $imagenes[$pagina - 1] = file_get_contents($png);
             }
 
             foreach ($this->ocr->leer($imagenes) as $i => $texto) {

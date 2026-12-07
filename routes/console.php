@@ -44,6 +44,9 @@ Schedule::command('citas:recordar')->hourly();
 // ── Préstamo de vehículos: recordatorios, «no se presentó» y retrasos ─────
 Schedule::command('vehiculos:revisar')->everyFiveMinutes();
 
+// PDF con varios documentos que se analizaron y nunca se confirmaron: se borran a diario
+Schedule::command('cargas-pdf:limpiar')->dailyAt('03:30');
+
 // ── Actualización automática de la UMA ────────────────────────────────────
 // La UMA se publica el 1 de febrero. Corremos el cron todos los martes
 // de enero y febrero para garantizar que capturamos la actualización

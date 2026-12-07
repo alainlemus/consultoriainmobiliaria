@@ -32,6 +32,23 @@ class Simulacion extends Model
         return $this->belongsTo(Contacto::class);
     }
 
+    /** Calcula y guarda una simulación (entrada ya validada). */
+    public static function registrar(User $user, array $entrada, ?int $contactoId = null): self
+    {
+        $resultado = app(\App\Services\Simulador\CalculadoraFovissste::class)->calcular($entrada);
+
+        return self::create([
+            'user_id'             => $user->id,
+            'contacto_id'         => $contactoId,
+            'modalidad'           => $resultado['modalidad'],
+            'esquema'             => $resultado['esquema'],
+            'entrada'             => $entrada,
+            'resultado'           => $resultado,
+            'sueldo_base_mensual' => $resultado['sueldo_base_mensual'],
+            'monto_credito'       => $resultado['monto_credito'],
+        ]);
+    }
+
     public function toApiArray(): array
     {
         return [

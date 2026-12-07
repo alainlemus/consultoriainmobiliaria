@@ -60,14 +60,25 @@ class VisionOcr
         try {
             $client = new ImageAnnotatorClient(['credentials' => $this->credenciales()]);
 
-            foreach (array_chunk($imagenes, 16, true) as $lote) {
+            // Vision acepta hasta 16 imágenes por llamada: los grupos se mandan todos a la vez
+            // (en paralelo) para que un PDF grande no tarde la suma de todas las llamadas.
+            $lotes    = array_chunk($imagenes, 16, true);
+            $promesas = [];
+            foreach ($lotes as $n => $lote) {
                 $requests = array_map(fn ($blob) => (new AnnotateImageRequest())
                     ->setImage((new Image())->setContent($blob))
                     ->setFeatures([(new Feature())->setType(Type::DOCUMENT_TEXT_DETECTION)]), array_values($lote));
 
-                $respuestas = $client->batchAnnotateImages((new BatchAnnotateImagesRequest())->setRequests($requests))->getResponses();
+                $promesas[$n] = $client->batchAnnotateImagesAsync((new BatchAnnotateImagesRequest())->setRequests($requests));
+            }
 
-                foreach (array_keys($lote) as $i => $clave) {
+            foreach (\GuzzleHttp\Promise\Utils::settle($promesas)->wait() as $n => $estado) {
+                if ($estado['state'] !== 'fulfilled') {
+                    Log::warning('Google Vision OCR error en un grupo: ' . ($estado['reason'] instanceof \Throwable ? $estado['reason']->getMessage() : 'desconocido'));
+                    continue;
+                }
+                $respuestas = $estado['value']->getResponses();
+                foreach (array_keys($lotes[$n]) as $i => $clave) {
                     $r = $respuestas[$i] ?? null;
                     $resultado[$clave] = ($r && $r->getFullTextAnnotation()) ? $r->getFullTextAnnotation()->getText() : '';
                 }

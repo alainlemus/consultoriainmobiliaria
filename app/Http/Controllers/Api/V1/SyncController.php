@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Contacto;
 use App\Models\Expediente;
+use App\Models\Simulacion;
+use App\Services\Simulador\CalculadoraFovissste;
 use App\Models\Ubicacion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,6 +46,13 @@ class SyncController extends Controller
         $tipo    = $op['tipo'];
         $datos   = $op['datos'] ?? [];
 
+        // Si la respuesta de un lote se perdió (timeout con 2G), la app reenvía la cola:
+        // lo que ya se procesó bien se contesta igual sin volver a crearlo.
+        $claveYaHecha = "sync-ok:{$user->id}:{$idLocal}";
+        if ($previo = \Illuminate\Support\Facades\Cache::get($claveYaHecha)) {
+            return $previo;
+        }
+
         try {
             $idServidor = match ($tipo) {
                 'crear_contacto'      => $this->crearContacto($user, $datos),
@@ -51,14 +60,18 @@ class SyncController extends Controller
                 'crear_expediente'    => $this->crearExpediente($user, $datos),
                 'actualizar_expediente' => $this->actualizarExpediente($user, $datos),
                 'registrar_ubicacion' => $this->registrarUbicacion($user, $datos),
+                'crear_simulacion'    => $this->crearSimulacion($user, $datos),
                 default               => throw new \InvalidArgumentException("Tipo desconocido: {$tipo}"),
             };
 
-            return [
+            $resultado = [
                 'id_local'    => $idLocal,
                 'estado'      => 'ok',
                 'id_servidor' => $idServidor,
             ];
+            \Illuminate\Support\Facades\Cache::put($claveYaHecha, $resultado, now()->addDays(14));
+
+            return $resultado;
         } catch (\Throwable $e) {
             return [
                 'id_local' => $idLocal,
@@ -70,6 +83,13 @@ class SyncController extends Controller
 
     private function crearContacto($user, array $datos): int
     {
+        // La simulación se valida ANTES de crear el prospecto: si no es válida no se crea nada
+        // (antes quedaba el prospecto creado, la operación marcaba error y la app la reintentaba)
+        $simulacion = (! empty($datos['simulacion']) && is_array($datos['simulacion']))
+            ? CalculadoraFovissste::validar($datos['simulacion'])
+            : null;
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($user, $datos, $simulacion) {
         $contacto = Contacto::create([
             // Datos básicos
             'nombre'                  => $datos['nombre']           ?? '',
@@ -93,7 +113,41 @@ class SyncController extends Controller
             'regimen_pensionario'     => $datos['regimen_pensionario']     ?? null,
             'tiene_discapacidad'      => $datos['tiene_discapacidad']      ?? false,
         ]);
+
+        // Prospecto creado sin señal desde el simulador: la simulación viaja con él
+        if ($simulacion) {
+            Simulacion::registrar($user, $simulacion, $contacto->id);
+        }
+
         return $contacto->id;
+        });
+    }
+
+    /**
+     * Simulación guardada sin señal: suelta, ligada a un prospecto que ya existía
+     * (contacto_id) o a uno que también se creó sin señal (contacto_local = su id_local).
+     */
+    private function crearSimulacion($user, array $datos): int
+    {
+        $contactoId = isset($datos['contacto_id']) ? (int) $datos['contacto_id'] : null;
+
+        // Prospecto creado sin señal: su operación se procesa antes (mismo lote o uno anterior)
+        // y el servidor recuerda qué id le tocó. Si aún no llega, error y la app reintenta.
+        if (! $contactoId && ! empty($datos['contacto_local'])) {
+            $previo = \Illuminate\Support\Facades\Cache::get("sync-ok:{$user->id}:{$datos['contacto_local']}");
+            if (! $previo || empty($previo['id_servidor'])) {
+                throw new \RuntimeException('El prospecto de esta simulación aún no se sube; se reintentará.');
+            }
+            $contactoId = (int) $previo['id_servidor'];
+        }
+        if ($contactoId) {
+            $contacto = Contacto::findOrFail($contactoId);
+            if (! $user->hasRole('super_admin') && $contacto->asesor_id !== $user->id) {
+                throw new \RuntimeException('Sin permisos sobre ese prospecto.');
+            }
+        }
+
+        return Simulacion::registrar($user, CalculadoraFovissste::validar(collect($datos)->except(['contacto_id', 'contacto_local'])->all()), $contactoId)->id;
     }
 
     private function actualizarContacto($user, array $datos): int

@@ -9,7 +9,6 @@ use App\Services\Simulador\CalculadoraFovissste;
 use App\Services\Simulador\LectorTalon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * Simulador de crédito FOVISSSTE de la app (mismo cálculo que el panel).
@@ -27,13 +26,23 @@ class SimuladorController extends Controller
 
     public function parametros(): JsonResponse
     {
+        $p   = CalculadoraFovissste::parametros();
+        $uma = \App\Services\UmaService::getUmaMensual();
+
         return response()->json(['data' => [
-            'tasas'          => CalculadoraFovissste::TASAS,
-            'plazo_maximo'   => CalculadoraFovissste::PLAZO_MAXIMO,
-            'seguros'        => CalculadoraFovissste::SEGUROS,
-            'uma_mensual'    => \App\Services\UmaService::getUmaMensual(),
-            'tope_uma'       => round(CalculadoraFovissste::TOPE_UMA_VECES * \App\Services\UmaService::getUmaMensual(), 2),
-            'tope_pesos'     => CalculadoraFovissste::TOPE_PESOS,
+            'tasas'             => $p['tasas'],
+            'programas'         => $p['programas'],
+            'plazo_maximo'      => $p['plazo_maximo'],
+            'plazo_pensionados' => $p['plazo_pensionados'],
+            'descuento_nomina'  => $p['descuento_nomina'] * 100,
+            'aportacion'        => $p['aportacion'] * 100,
+            'descuento_pension' => $p['descuento_pension'] * 100,
+            'seguros'           => CalculadoraFovissste::SEGUROS,
+            'uma_mensual'       => $uma,
+            'tope_uma'          => round($p['tope_uma_veces'] * $uma, 2),
+            'tope_pesos'        => $p['tope_pesos'],
+            'tope_pensionados'  => round($p['tope_pensionados_veces'] * $uma, 2),
+            'infonavit_escrituras' => $p['infonavit_escrituras'] * 100,
         ]]);
     }
 
@@ -51,10 +60,14 @@ class SimuladorController extends Controller
             ], 422);
         }
 
-        return response()->json(['data' => array_map(fn ($t) => [
-            ...$t,
-            ...CalculadoraFovissste::sueldoBaseDePlaza($t['seguros']),
-        ], $talones)]);
+        // Se usa el último talón de pago (SOFOM): solo se regresa el más reciente, así la app lo aplica directo
+        $ultimo = $talones[0];
+
+        return response()->json(['data' => [[
+            ...$ultimo,
+            ...CalculadoraFovissste::sueldoBaseDePlaza($ultimo['seguros']),
+            'talones_en_archivo' => count($talones),
+        ]]]);
     }
 
     public function calcular(Request $request): JsonResponse
@@ -67,17 +80,7 @@ class SimuladorController extends Controller
         $entrada  = $this->validar($request);
         $contacto = $request->filled('contacto_id') ? $this->contacto($request, (int) $request->input('contacto_id')) : null;
 
-        $resultado = $this->calculadora->calcular($entrada);
-        $sim = Simulacion::create([
-            'user_id'             => $request->user()->id,
-            'contacto_id'         => $contacto?->id,
-            'modalidad'           => $resultado['modalidad'],
-            'esquema'             => $resultado['esquema'],
-            'entrada'             => $entrada,
-            'resultado'           => $resultado,
-            'sueldo_base_mensual' => $resultado['sueldo_base_mensual'],
-            'monto_credito'       => $resultado['monto_credito'],
-        ]);
+        $sim = Simulacion::registrar($request->user(), $entrada, $contacto?->id);
 
         return response()->json(['data' => $sim->load('contacto:id,nombre', 'user:id,name')->toApiArray()], 201);
     }
@@ -117,35 +120,9 @@ class SimuladorController extends Controller
 
     private function validar(Request $request): array
     {
-        $data = $request->validate([
-            'modalidad'                => ['required', Rule::in(['activo', 'pensionado'])],
-            'esquema'                  => ['required', Rule::in(['uma', 'pesos'])],
-            'plazas'                   => ['nullable', 'array', 'max:10'],
-            'plazas.*.retiro'          => ['nullable', 'numeric', 'min:0'],
-            'plazas.*.salud_activo'    => ['nullable', 'numeric', 'min:0'],
-            'plazas.*.salud_pensionados' => ['nullable', 'numeric', 'min:0'],
-            'plazas.*.invalidez'       => ['nullable', 'numeric', 'min:0'],
-            'plazas.*.servicios'       => ['nullable', 'numeric', 'min:0'],
-            'sueldo_base_mensual'      => ['nullable', 'numeric', 'min:0'],
-            'pension_mensual'          => ['nullable', 'numeric', 'min:0', 'required_if:modalidad,pensionado'],
-            'subcuenta'                => ['nullable', 'numeric', 'min:0'],
-            'tasa'                     => ['nullable', 'numeric', 'min:0', 'max:30'],
-            'plazo'                    => ['nullable', 'integer', 'min:1', 'max:' . CalculadoraFovissste::PLAZO_MAXIMO],
-            'edad'                     => ['nullable', 'integer', 'min:18', 'max:90'],
-        ], [
-            'pension_mensual.required_if' => 'Escribe el monto de la pensión mensual.',
-        ]);
+        $datos = CalculadoraFovissste::validar($request->except('contacto_id'));
+        $request->validate(['contacto_id' => ['nullable', 'integer']]);
 
-        if ($data['modalidad'] === 'activo') {
-            $haySeguros = collect($data['plazas'] ?? [])->flatten()->filter(fn ($v) => (float) $v > 0)->isNotEmpty();
-            if (! $haySeguros && empty($data['sueldo_base_mensual'])) {
-                abort(response()->json([
-                    'message' => 'Captura los seguros del talón o el sueldo base mensual.',
-                    'errors'  => ['plazas' => ['Captura los seguros del talón o el sueldo base mensual.']],
-                ], 422));
-            }
-        }
-
-        return $data;
+        return $datos;
     }
 }

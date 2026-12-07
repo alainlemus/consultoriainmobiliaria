@@ -50,6 +50,35 @@ class Ghostscript
         ]);
     }
 
+    /**
+     * Varias páginas a PNG en UNA sola llamada (mucho más rápido que una por página).
+     *
+     * @param  array<int>  $paginas  números de página (1 = primera)
+     * @return array<int, string>     número de página => ruta del PNG
+     */
+    public function paginasParaOcr(string $pdf, array $paginas, string $carpeta, int $dpi = 150): array
+    {
+        $paginas = array_values(array_unique(array_map('intval', $paginas)));
+        sort($paginas);
+        if (! $paginas) return [];
+
+        $this->correr([
+            '-sDEVICE=pnggray', "-r{$dpi}",
+            '-sPageList=' . implode(',', $paginas),
+            '-o', rtrim($carpeta, '/') . '/ocr_%d.png',
+            $pdf,
+        ]);
+
+        // Ghostscript numera la salida en orden (1, 2, 3…), no con el número de página original
+        $rutas = [];
+        foreach ($paginas as $i => $pagina) {
+            $ruta = rtrim($carpeta, '/') . '/ocr_' . ($i + 1) . '.png';
+            if (is_file($ruta)) $rutas[$pagina] = $ruta;
+        }
+
+        return $rutas;
+    }
+
     /** PDF nuevo con las páginas indicadas (en orden ascendente). */
     public function extraerPaginas(string $pdf, array $paginas, string $destino): void
     {

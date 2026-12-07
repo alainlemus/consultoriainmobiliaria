@@ -24,7 +24,12 @@ class LectorTalon
 
     public function __construct(private TextoPdf $texto) {}
 
-    /** @return array<int, array{pagina:int, quincena:?string, seguros:array<string,?float>, completo:bool}> */
+    /**
+     * Talones encontrados en el archivo, del más reciente al más viejo (la SOFOM usa
+     * el último talón de pago).
+     *
+     * @return array<int, array{pagina:int, quincena:?string, periodo_fin:?string, neto:?float, seguros:array<string,?float>, completo:bool}>
+     */
     public function leerArchivo(UploadedFile $archivo): array
     {
         $esPdf  = strtolower($archivo->getClientOriginalExtension()) === 'pdf' || $archivo->getMimeType() === 'application/pdf';
@@ -35,6 +40,9 @@ class LectorTalon
             $t = $this->leerTexto($texto);
             if ($t) $talones[] = ['pagina' => $i + 1, ...$t];
         }
+
+        // Más reciente primero: por fecha de fin del periodo; si no hay, por página (el último del PDF)
+        usort($talones, fn ($a, $b) => [$b['periodo_fin'] ?? '', $b['pagina']] <=> [$a['periodo_fin'] ?? '', $a['pagina']]);
 
         return $talones;
     }
@@ -52,10 +60,21 @@ class LectorTalon
         $encontrados = count(array_filter($seguros, fn ($v) => $v !== null));
         if ($encontrados < 2) return null; // no es un talón ISSSTE (o no se leyó)
 
+        // Fin del periodo de pago («Periodo de Pago: 2026-11-16 al 2026-11-30» o con /)
+        $periodoFin = null;
+        if (preg_match('/PERIODO DE PAGO:?\s*[\d\/-]{8,10}\s*AL\s*(\d{4})[\/-](\d{2})[\/-](\d{2})/', $t, $m)) {
+            $periodoFin = "{$m[1]}-{$m[2]}-{$m[3]}";
+        } elseif (preg_match('/PERIODO DE PAGO:?\s*[\d\/-]{8,10}\s*AL\s*(\d{2})[\/-](\d{2})[\/-](\d{4})/', $t, $m)) {
+            $periodoFin = "{$m[3]}-{$m[2]}-{$m[1]}";
+        }
+
         return [
-            'quincena' => preg_match('/QUINCENA:?\s*(\d{1,2})/', $t, $m) ? $m[1] : null,
-            'seguros'  => $seguros,
-            'completo' => $encontrados === count(self::CONCEPTOS),
+            'quincena'    => preg_match('/QUINCENA:?\s*(\d{1,2})/', $t, $m) ? $m[1] : null,
+            'periodo_fin' => $periodoFin,
+            // Lo que cobra en la quincena: tiene que alcanzar para el descuento (liquidez)
+            'neto'        => $this->importe($t, '(?:IMPORTE NETO|NETO A PAGAR|LIQUIDO A PAGAR|NETO PAGADO)'),
+            'seguros'     => $seguros,
+            'completo'    => $encontrados === count(self::CONCEPTOS),
         ];
     }
 

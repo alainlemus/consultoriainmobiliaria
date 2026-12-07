@@ -54,7 +54,8 @@ class PdfCombinadoController extends Controller
         $data = $request->validate([
             'grupos'                  => ['required', 'array', 'min:1', 'max:40'],
             'grupos.*.tipo_documento' => ['required', 'string', 'max:150'],
-            'grupos.*.seccion'        => ['nullable', 'in:acreditado,vendedor,vivienda,otros'],
+            // Cualquier sección del checklist del trámite (acreditado, vendedor, vivienda, tramite…)
+            'grupos.*.seccion'        => ['nullable', 'string', 'max:30', 'alpha_dash'],
             'grupos.*.paginas'        => ['required', 'array', 'min:1'],
             'grupos.*.paginas.*'      => ['integer'],
         ], [
@@ -69,7 +70,7 @@ class PdfCombinadoController extends Controller
         ]);
     }
 
-    /** Miniatura de una página (URL firmada, sin token: la abre <Image> en la app). */
+    /** Miniatura de una página (URL firmada 2 h, sin token: la abre <Image> en la app). */
     public function miniatura(int $cargaId, int $pagina)
     {
         $carga = CargaPdf::findOrFail($cargaId);
@@ -91,7 +92,7 @@ class PdfCombinadoController extends Controller
             'total_paginas'   => $carga->paginas,
             'paginas'         => array_map(fn ($p) => [
                 ...$p,
-                'miniatura_url' => URL::temporarySignedRoute('api.pdf-combinado.miniatura', now()->addMinutes(30), ['cargaId' => $carga->id, 'pagina' => $p['numero']]),
+                'miniatura_url' => URL::temporarySignedRoute('api.pdf-combinado.miniatura', now()->addHours(2), ['cargaId' => $carga->id, 'pagina' => $p['numero']]),
             ], $analisis['paginas']),
             'grupos'          => $analisis['grupos'],
             'sin_identificar' => $analisis['sin_identificar'],
