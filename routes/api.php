@@ -48,7 +48,7 @@ Route::get(
     [DocumentoController::class, 'descargar']
 )->middleware('signed')->name('api.documentos.descargar');
 
-// Miniatura de una página de un PDF con varios documentos (URL firmada, 30 min)
+// Miniatura de una página de un PDF con varios documentos (URL firmada, 2 h)
 Route::get(
     '/pdf-combinado/{cargaId}/paginas/{pagina}',
     [\App\Http\Controllers\Api\V1\PdfCombinadoController::class, 'miniatura']

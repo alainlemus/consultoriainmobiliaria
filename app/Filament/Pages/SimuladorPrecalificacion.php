@@ -192,16 +192,13 @@ class SimuladorPrecalificacion extends Page implements HasForms
     {
         $errores = [];
         if ($antiguedad < 1)  $errores[] = 'Se requiere al menos 1 año de antigüedad.';
-        if ($edad > 70)       $errores[] = 'La edad máxima para Crédito Tradicional es 70 años.';
+        // Sin límite de edad: mientras esté activo puede usar el crédito (SOFOM)
 
         // Tasa sugerida según el sueldo en veces UMA (dentro del rango oficial 2 %–6 %; por confirmar con la SOFOM)
         $umasTrabajador = $vsm > 0 ? $sueldo / $vsm : 0;
         $tasa = $umasTrabajador <= 4 ? 4.0 : ($umasTrabajador <= 7 ? 5.0 : 6.0);
 
-        $plazoDisponible = min(self::PLAZO_TRADICIONAL, 70 - $edad);
-        if ($plazoDisponible < 5) {
-            $errores[] = "Con {$edad} años, el plazo disponible es solo {$plazoDisponible} años.";
-        }
+        $plazoDisponible = CalculadoraFovissste::parametros()['plazo_maximo'];
 
         // Mismo cálculo que la app (CalculadoraFovissste): 35 % del sueldo base, tope 520 UMA
         $r = app(CalculadoraFovissste::class)->calcular([
@@ -223,7 +220,7 @@ class SimuladorPrecalificacion extends Page implements HasForms
             'honorarios'       => $r['monto_credito'] * self::HONORARIOS_DEFAULT,
             'notas'            => [
                 'Sueldo base de cotización: ' . self::fmt($sueldo) . ' al mes',
-                'Pago máximo 35 % (30 % nómina + 5 % subcuenta): ' . self::fmt($r['pago_maximo_mensual']),
+                'Descuento ' . $r['porcentaje_pago'] . ' % del sueldo base: ' . self::fmt($r['pago_maximo_mensual']) . ' al mes (+ 5 % que aporta la dependencia)',
                 "Tasa sugerida: {$tasa} % anual (rango oficial 2 %–6 %)",
                 "Plazo: {$plazoDisponible} años",
                 'Tope 520 UMA: ' . self::fmt($r['tope']),
@@ -241,8 +238,7 @@ class SimuladorPrecalificacion extends Page implements HasForms
         if ($edad > 74) $errores[] = 'Edad máxima para crédito Pensionados: 74 años.';
         if ($pension < 1) $errores[] = 'Ingresa el monto de la pensión mensual.';
 
-        $plazo = min(self::PLAZO_PENSIONADOS, 74 - $edad);
-        if ($plazo < 3) $errores[] = "Con {$edad} años el plazo disponible es solo {$plazo} años.";
+        $plazo = CalculadoraFovissste::parametros()['plazo_pensionados']; // SOFOM: pensionados a 20 años
 
         // Mismo cálculo que la app: 20 % de la pensión
         $tasa = 4.0;
@@ -265,7 +261,7 @@ class SimuladorPrecalificacion extends Page implements HasForms
             'honorarios'      => $r['monto_credito'] * self::HONORARIOS_DEFAULT,
             'notas'           => [
                 'Pensión mensual: ' . self::fmt($pension),
-                '20 % de la pensión para la mensualidad: ' . self::fmt($r['pago_maximo_mensual']),
+                'Descuento ' . $r['porcentaje_pago'] . ' % de la pensión: ' . self::fmt($r['pago_maximo_mensual']),
                 "Plazo: {$plazo} años",
                 'Tope (por confirmar): ' . self::fmt($r['tope']),
             ],

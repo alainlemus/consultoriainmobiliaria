@@ -60,13 +60,20 @@ class SeparadorPdfService
         ]);
 
         $disk = Storage::disk(self::DISK);
-        $disk->makeDirectory($carga->carpeta());
-        $ruta = $carga->carpeta() . '/original.pdf';
-        $disk->putFileAs($carga->carpeta(), $archivo, 'original.pdf');
+        try {
+            $disk->makeDirectory($carga->carpeta());
+            $ruta = $carga->carpeta() . '/original.pdf';
+            $disk->putFileAs($carga->carpeta(), $archivo, 'original.pdf');
 
-        $this->gs->miniaturas($disk->path($ruta), $disk->path($carga->carpeta()));
+            $this->gs->miniaturas($disk->path($ruta), $disk->path($carga->carpeta()));
 
-        $carga->update(['ruta' => $ruta, 'analisis' => $this->proponer($exp, $paginasTexto)]);
+            $carga->update(['ruta' => $ruta, 'analisis' => $this->proponer($exp, $paginasTexto)]);
+        } catch (\Throwable $e) {
+            // No dejar una carga a medias ni sus archivos
+            $disk->deleteDirectory($carga->carpeta());
+            $carga->delete();
+            throw $e;
+        }
 
         return $carga;
     }
@@ -77,8 +84,6 @@ class SeparadorPdfService
      */
     public function confirmar(CargaPdf $carga, array $grupos, User $user): Collection
     {
-        abort_if($carga->estado === 'confirmado', 422, 'Este PDF ya se separó y sus documentos ya están en el expediente.');
-
         $usadas = [];
         foreach ($grupos as $i => $g) {
             foreach ($g['paginas'] as $p) {
@@ -92,27 +97,38 @@ class SeparadorPdfService
             }
         }
 
+        // Solo una petición puede tomar la carga: doble toque o reintento por timeout no duplican documentos
+        $tomada = CargaPdf::whereKey($carga->id)->where('estado', 'analizado')->update(['estado' => 'procesando']);
+        abort_if($tomada === 0, 422, 'Este PDF ya se separó (o se está separando) y sus documentos ya están en el expediente.');
+
         $disk     = Storage::disk(self::DISK);
         $original = $disk->path($carga->ruta);
         $exp      = $carga->expediente;
         $creados  = collect();
-
-        // Primero se generan todos los PDF; si uno falla, no se crea nada a medias.
         $archivos = [];
-        foreach ($grupos as $g) {
-            $nombre     = Str::slug($g['tipo_documento']) . '_' . now()->format('YmdHis') . '_' . Str::lower(Str::random(5)) . '.pdf';
-            $ruta       = "expedientes/{$exp->id}/docs/{$nombre}";
-            $disk->makeDirectory("expedientes/{$exp->id}/docs");
-            $this->gs->extraerPaginas($original, $g['paginas'], $disk->path($ruta));
-            $archivos[] = $ruta;
-        }
 
-        DB::transaction(function () use ($grupos, $archivos, $exp, $user, $carga, &$creados) {
-            foreach ($grupos as $i => $g) {
-                $creados->push($this->crearDocumento($exp, trim($g['tipo_documento']), $g['seccion'] ?? 'acreditado', $archivos[$i], $user));
+        try {
+            // Primero se generan todos los PDF; si uno falla, no se crea nada a medias.
+            foreach ($grupos as $g) {
+                $nombre     = Str::slug($g['tipo_documento']) . '_' . now()->format('YmdHis') . '_' . Str::lower(Str::random(5)) . '.pdf';
+                $ruta       = "expedientes/{$exp->id}/docs/{$nombre}";
+                $disk->makeDirectory("expedientes/{$exp->id}/docs");
+                $this->gs->extraerPaginas($original, $g['paginas'], $disk->path($ruta));
+                $archivos[] = $ruta;
             }
-            $carga->update(['estado' => 'confirmado', 'confirmado_at' => now()]);
-        });
+
+            DB::transaction(function () use ($grupos, $archivos, $exp, $user, $carga, &$creados) {
+                foreach ($grupos as $i => $g) {
+                    $creados->push($this->crearDocumento($exp, trim($g['tipo_documento']), $g['seccion'] ?? 'acreditado', $archivos[$i], $user));
+                }
+                $carga->update(['estado' => 'confirmado', 'confirmado_at' => now()]);
+            });
+        } catch (\Throwable $e) {
+            // Nada a medias: se borran los PDF ya generados y la carga vuelve a poder confirmarse
+            foreach ($archivos as $ruta) $disk->delete($ruta);
+            CargaPdf::whereKey($carga->id)->update(['estado' => 'analizado']);
+            throw $e;
+        }
 
         // Las miniaturas y el original ya no hacen falta: cada documento tiene su PDF.
         $disk->deleteDirectory($carga->carpeta());

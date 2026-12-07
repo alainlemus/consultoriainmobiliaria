@@ -30,6 +30,16 @@
         <dt class="text-gray-500 dark:text-gray-400">Asesor</dt><dd>{{ $sim->user?->name ?? '—' }}</dd>
     </dl>
 
+    @if (! empty($r['conyugal']))
+        <div class="rounded border border-gray-200 p-2 dark:border-white/10">
+            <div class="mb-1 font-semibold">Conyugal INFONAVIT + FOVISSSTE</div>
+            <div class="flex justify-between"><span>Crédito INFONAVIT del cónyuge</span><span>{{ $m($r['conyugal']['infonavit_credito']) }}</span></div>
+            <div class="flex justify-between"><span>Para escrituras ({{ $r['conyugal']['porcentaje_escrituras'] }} %)</span><span>− {{ $m($r['conyugal']['escrituras']) }}</span></div>
+            <div class="flex justify-between"><span>Subcuenta INFONAVIT</span><span>{{ $m($r['conyugal']['infonavit_subcuenta']) }}</span></div>
+            <div class="flex justify-between font-semibold"><span>Total de los dos créditos</span><span>{{ $m($r['conyugal']['total_creditos']) }}</span></div>
+        </div>
+    @endif
+
     @if (! empty($e['plazas']))
         <div>
             <div class="mb-1 font-semibold">Seguros del ISSSTE capturados (por quincena)</div>

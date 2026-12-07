@@ -253,6 +253,71 @@ class PdfCombinadoTest extends TestCase
         $this->assertFalse(app(\App\Services\VisionOcr::class)->disponible());
     }
 
+    public function test_una_carga_que_se_esta_procesando_no_se_confirma_dos_veces(): void
+    {
+        $this->requiereGhostscript();
+        $data = $this->analizar();
+        CargaPdf::whereKey($data['id'])->update(['estado' => 'procesando']); // otra petición ya la tomó
+
+        $this->postJson("/api/v1/expedientes/{$this->exp->id}/documentos/pdf-combinado/{$data['id']}/confirmar", ['grupos' => [
+            ['tipo_documento' => 'CURP 2026', 'seccion' => 'acreditado', 'paginas' => [5]],
+        ]])->assertStatus(422);
+        $this->assertSame(0, $this->exp->documentos()->count());
+    }
+
+    public function test_si_ghostscript_falla_al_separar_no_quedan_archivos_ni_documentos(): void
+    {
+        $this->requiereGhostscript();
+        $data = $this->analizar();
+        $antes = count(Storage::disk('local')->allFiles("expedientes/{$this->exp->id}/docs"));
+
+        // Página 1 bien, la «99» hace fallar a Ghostscript después de haber creado el primer PDF
+        $this->app->instance(Ghostscript::class, new class extends Ghostscript {
+            private int $n = 0;
+            public function extraerPaginas(string $pdf, array $paginas, string $destino): void
+            {
+                if (++$this->n === 2) throw new \RuntimeException('Ghostscript falló');
+                parent::extraerPaginas($pdf, $paginas, $destino);
+            }
+        });
+
+        $this->postJson("/api/v1/expedientes/{$this->exp->id}/documentos/pdf-combinado/{$data['id']}/confirmar", ['grupos' => [
+            ['tipo_documento' => 'CURP 2026', 'seccion' => 'acreditado', 'paginas' => [5]],
+            ['tipo_documento' => 'INE', 'seccion' => 'acreditado', 'paginas' => [4]],
+        ]])->assertStatus(500);
+
+        $this->assertSame($antes, count(Storage::disk('local')->allFiles("expedientes/{$this->exp->id}/docs")));
+        $this->assertSame(0, $this->exp->documentos()->count());
+        $this->assertSame('analizado', CargaPdf::find($data['id'])->estado); // se puede volver a intentar
+    }
+
+    public function test_las_cargas_sin_confirmar_se_borran_al_dia_siguiente(): void
+    {
+        $this->requiereGhostscript();
+        $data  = $this->analizar();
+        $carga = CargaPdf::find($data['id']);
+        Storage::disk('local')->assertExists($carga->rutaMiniatura(1));
+
+        $this->artisan('cargas-pdf:limpiar')->assertSuccessful();
+        $this->assertNotNull(CargaPdf::find($carga->id)); // aún no pasan 24 h
+
+        $this->travel(25)->hours();
+        $this->artisan('cargas-pdf:limpiar')->assertSuccessful();
+        $this->assertNull(CargaPdf::find($carga->id));
+        Storage::disk('local')->assertMissing($carga->rutaMiniatura(1));
+    }
+
+    public function test_acepta_secciones_del_checklist_como_tramite(): void
+    {
+        $this->requiereGhostscript();
+        $data = $this->analizar();
+
+        $this->postJson("/api/v1/expedientes/{$this->exp->id}/documentos/pdf-combinado/{$data['id']}/confirmar", ['grupos' => [
+            ['tipo_documento' => 'Formato de proceso', 'seccion' => 'tramite', 'paginas' => [7]],
+        ]])->assertOk();
+        $this->assertSame('tramite', $this->exp->documentos()->value('seccion'));
+    }
+
     public function test_otro_asesor_no_puede_subir_al_expediente(): void
     {
         $otro = User::factory()->create(['activo' => true]);

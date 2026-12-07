@@ -98,9 +98,9 @@ class SimuladorPrecalificacionTest extends TestCase
             0.01
         );
 
-        // Mensualidad ≤ 35 % del sueldo base (30 % nómina + 5 % subcuenta), igual que la SOFOM
-        $this->assertLessThanOrEqual(20000 * 0.35 + 0.01, $resultado['mensualidad']);
-        $this->assertEqualsWithDelta(20000 * 0.35, $resultado['pago_max_mensual'], 0.01);
+        // SOFOM: descuento del 30 % del sueldo base
+        $this->assertLessThanOrEqual(20000 * 0.30 + 0.01, $resultado['mensualidad']);
+        $this->assertEqualsWithDelta(20000 * 0.30, $resultado['pago_max_mensual'], 0.01);
 
         // Honorarios = 8% del monto crédito
         $this->assertEqualsWithDelta(
@@ -110,7 +110,7 @@ class SimuladorPrecalificacionTest extends TestCase
         );
     }
 
-    public function test_tradicional_detecta_edad_mayor_a_70(): void
+    public function test_tradicional_sin_limite_de_edad_mientras_este_activo(): void
     {
         $simulador = new SimuladorPrecalificacion();
         $metodo    = new \ReflectionMethod($simulador, 'calcularTradicional');
@@ -118,19 +118,19 @@ class SimuladorPrecalificacionTest extends TestCase
 
         $resultado = $metodo->invoke($simulador, 20000, 0, 5, 71, UmaService::getUmaMensual());
 
-        $this->assertFalse($resultado['elegible']);
-        $this->assertNotEmpty($resultado['errores']);
+        $this->assertTrue($resultado['elegible']);
+        $this->assertEmpty($resultado['errores']);
     }
 
-    public function test_tradicional_plazo_se_acorta_por_edad(): void
+    public function test_tradicional_plazo_no_se_acorta_por_edad(): void
     {
         $simulador = new SimuladorPrecalificacion();
         $metodo    = new \ReflectionMethod($simulador, 'calcularTradicional');
         $metodo->setAccessible(true);
 
-        // Edad 50 → plazo = min(30, 70-50) = 20 años
+        // Activos: el plazo no se recorta por edad (SOFOM)
         $r50 = $metodo->invoke($simulador, 20000, 0, 5, 50, UmaService::getUmaMensual());
-        $this->assertSame(20, $r50['plazo_años']);
+        $this->assertSame(30, $r50['plazo_años']);
 
         // Edad 35 → plazo = min(30, 70-35) = 30 años
         $r35 = $metodo->invoke($simulador, 20000, 0, 5, 35, UmaService::getUmaMensual());
@@ -151,8 +151,8 @@ class SimuladorPrecalificacionTest extends TestCase
         $this->assertTrue($resultado['elegible']);
         $this->assertSame(4.0, $resultado['tasa_anual']);
 
-        // Plazo = min(20, 74-55) = 19
-        $this->assertSame(19, $resultado['plazo_años']);
+        // SOFOM: pensionados a 20 años
+        $this->assertSame(20, $resultado['plazo_años']);
 
         // Pensionados: 20 % de la pensión
         $this->assertEqualsWithDelta(35000 * 0.20, $resultado['pago_max_mensual'], 0.01);
