@@ -13,6 +13,22 @@ estas notas. Fuera de producción la versión se muestra como `vX.Y.Z-dev · com
 
 La app móvil tiene su propio versionado en su repositorio (`app-consultoriainmobiliaria`).
 
+## [1.20.0] - 2026-12-07
+
+### Agregado
+- App: el asesor puede subir un solo PDF con todos los documentos del cliente. El sistema reconoce cada página por lo que dice, sin importar el orden (acta, INE, CURP, constancia del SAT, talones, comprobante de domicilio, estado de cuenta AFORE/PENSIONISSSTE, carta mandataria, formato universal de aclaración y carta de buró, entre otros). Junta las páginas del mismo documento y propone cómo separarlo. El asesor revisa cada página en miniatura, corrige si hace falta y, al confirmar, cada documento queda en su lugar del checklist para validarlo por separado. Requiere app 2.13.0.
+- Si una página trae los datos de otra persona (por ejemplo el acta del cónyuge), se separa y se marca para que el asesor la revise.
+- Las páginas escaneadas o en foto también se leen con Google Vision (variable `GOOGLE_VISION_CREDENTIALS`). Sin ella, el asesor elige el tipo de esas páginas.
+- Nuevo documento requerido en todos los trámites FOVISSSTE e INFONAVIT: «Carta de autorización para consultar la información crediticia».
+- Simulador de crédito Mi FOVISSSTE para la app, con el mismo método que la SOFOM: el sueldo base de cotización sale de los 5 seguros del ISSSTE del talón (suma ÷ 0.10625), se suman las plazas y el pago máximo es el 35 % (30 % por nómina + 5 % de la subcuenta de vivienda). El monto se calcula con la tasa y el plazo elegidos, hasta el tope oficial de 520 UMA (o $1,405,090 en pesos) más la subcuenta. Pensionados: 20 % de la pensión. El talón se lee solo, en PDF o foto, y avisa si algún importe no cuadra. Requiere app 2.13.0.
+- Las simulaciones se guardan y se ligan a un prospecto. En la app, el prospecto muestra la última; en el panel, la ficha del prospecto tiene la sección «Simulaciones de crédito» con todas (fecha, asesor, sueldo base, pago máximo, crédito estimado, vivienda, tasa y plazo) y «Ver detalle» con los seguros del ISSSTE capturados.
+
+### Cambiado
+- Simulador del panel (Crédito Tradicional y Pensionados): usa el mismo cálculo que la app. Ahora parte del sueldo base de cotización con el 35 % (antes, del sueldo neto con el 30 %, lo que daba montos menores que los de la SOFOM), con tope de 520 UMA, y para pensionados el 20 % de la pensión.
+
+### Corregido
+- La lectura automática de PDFs escaneados para prellenar el expediente no funcionaba en producción: faltaba Ghostscript en el servidor y la credencial de Google solo se aceptaba como archivo. Ahora también se acepta pegada o en base64.
+
 ## [1.19.0] - 2026-12-07
 
 ### Agregado
