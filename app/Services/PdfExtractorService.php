@@ -49,8 +49,9 @@ class PdfExtractorService
 
     private function extractTextOcr(string $rutaAbsoluta): ?string
     {
-        $credentialsPath = env('GOOGLE_VISION_CREDENTIALS');
-        if (! $credentialsPath || ! file_exists($credentialsPath)) return null;
+        // Ruta, JSON o base64 (ver VisionOcr): antes solo aceptaba una ruta a archivo
+        $credentialsPath = app(VisionOcr::class)->credenciales();
+        if (! $credentialsPath) return null;
         if (! class_exists(\Imagick::class)) return null;
 
         try {

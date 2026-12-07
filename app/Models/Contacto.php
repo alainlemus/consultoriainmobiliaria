@@ -92,6 +92,12 @@ class Contacto extends Model
         return $this->hasMany(Expediente::class);
     }
 
+    /** Simulaciones de crédito FOVISSSTE hechas en la app para este prospecto. */
+    public function simulaciones(): HasMany
+    {
+        return $this->hasMany(Simulacion::class);
+    }
+
 
     /**
      * Busca un prospecto existente por teléfono o CURP (los dos campos que

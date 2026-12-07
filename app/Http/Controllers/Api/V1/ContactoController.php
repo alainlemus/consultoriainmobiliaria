@@ -128,6 +128,10 @@ class ContactoController extends Controller
 
         $data = $contacto->toArray();
         $data['expediente_activo'] = $expediente;
+        // Última simulación de crédito ligada (para mostrar el resumen en el prospecto)
+        $data['ultima_simulacion'] = \App\Models\Simulacion::with('user:id,name')
+            ->where('contacto_id', $contacto->id)->latest()->first()
+            ?->setRelation('contacto', $contacto)->toApiArray();
 
         return response()->json(['data' => $data]);
     }

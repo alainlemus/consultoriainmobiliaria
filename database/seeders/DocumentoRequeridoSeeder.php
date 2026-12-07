@@ -184,6 +184,12 @@ class DocumentoRequeridoSeeder extends Seeder
             ],
         ];
 
+        // Todos los trámites FOVISSSTE e INFONAVIT piden la carta de consulta crediticia (buró)
+        foreach ($data as $slug => $docs) {
+            $orden = collect($docs)->where('seccion', 'acreditado')->max('orden') ?? 0;
+            $data[$slug][] = ['nombre' => 'Carta de autorización para consultar la información crediticia', 'seccion' => 'acreditado', 'obligatorio' => true, 'orden' => $orden + 1, 'descripcion' => 'Firmada por el acreditado (buró de crédito)'];
+        }
+
         foreach ($data as $slug => $docs) {
             $tipo = TipoTramite::where('slug', $slug)->first();
             if (! $tipo) continue;

@@ -53,4 +53,15 @@ return [
         'token' => env('INEGI_TOKEN', ''),
     ],
 
+    // Separar PDFs con varios documentos y hacer miniaturas (vacío = se busca en rutas comunes)
+    'ghostscript' => [
+        'bin' => env('GHOSTSCRIPT_BIN'),
+    ],
+
+    // Lectura de documentos escaneados. Ruta al JSON de la cuenta de servicio, o el JSON
+    // pegado tal cual, o en base64 (ver App\Services\VisionOcr).
+    'google_vision' => [
+        'credentials' => env('GOOGLE_VISION_CREDENTIALS'),
+    ],
+
 ];

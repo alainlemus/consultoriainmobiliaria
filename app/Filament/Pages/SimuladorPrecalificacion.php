@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Services\UmaService;
+use App\Services\Simulador\CalculadoraFovissste;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -88,7 +89,8 @@ class SimuladorPrecalificacion extends Page implements HasForms
                             ->validationMessages(['required' => 'Selecciona el tipo de crédito.']),
 
                         Forms\Components\TextInput::make('sueldo_mensual')
-                            ->label('Sueldo mensual neto ($)')
+                            ->label('Sueldo base mensual ($)')
+                            ->helperText('FOVISSSTE: sueldo base de cotización (los 5 seguros ISSSTE del talón ÷ 0.10625 × 2). Bancos e INFONAVIT: sueldo mensual.')
                             ->numeric()->prefix('$')->required()->minValue(1)
                             ->validationMessages([
                                 'required'  => 'El sueldo mensual es obligatorio.',
@@ -192,58 +194,40 @@ class SimuladorPrecalificacion extends Page implements HasForms
         if ($antiguedad < 1)  $errores[] = 'Se requiere al menos 1 año de antigüedad.';
         if ($edad > 70)       $errores[] = 'La edad máxima para Crédito Tradicional es 70 años.';
 
-        // UMA del trabajador (en veces la UMA mensual)
-        $umasTrabajador = $sueldo / $vsm;
+        // Tasa sugerida según el sueldo en veces UMA (dentro del rango oficial 2 %–6 %; por confirmar con la SOFOM)
+        $umasTrabajador = $vsm > 0 ? $sueldo / $vsm : 0;
+        $tasa = $umasTrabajador <= 4 ? 4.0 : ($umasTrabajador <= 7 ? 5.0 : 6.0);
 
-        // Tasa según UMA
-        $tasa = $umasTrabajador <= 4 ? 0.04 : ($umasTrabajador <= 7 ? 0.05 : 0.06);
-
-        // Plazo disponible
         $plazoDisponible = min(self::PLAZO_TRADICIONAL, 70 - $edad);
         if ($plazoDisponible < 5) {
             $errores[] = "Con {$edad} años, el plazo disponible es solo {$plazoDisponible} años.";
         }
 
-        // Capacidad de pago mensual
-        $pagoMaxMensual = $sueldo * self::PORCENTAJE_PAGO;
-
-        // Monto máximo por capacidad de pago (valor presente de anualidad)
-        $tasaMensual = $tasa / 12;
-        $n           = $plazoDisponible * 12;
-        $montoCapacidad = ($n > 0 && $tasaMensual > 0)
-            ? $pagoMaxMensual * (1 - pow(1 + $tasaMensual, -$n)) / $tasaMensual
-            : 0;
-
-        // Tope por UMA: 954 × UMA mensual
-        $topeUma = self::TOPE_VSM * $vsm;
-
-        $montoCredito  = min($montoCapacidad, $topeUma);
-        $valorInmueble = $montoCredito + $subcuenta;
-
-        $mensualidad = ($tasaMensual > 0 && $n > 0)
-            ? $montoCredito * $tasaMensual / (1 - pow(1 + $tasaMensual, -$n))
-            : 0;
-
-        $honorarios = $montoCredito * self::HONORARIOS_DEFAULT;
+        // Mismo cálculo que la app (CalculadoraFovissste): 35 % del sueldo base, tope 520 UMA
+        $r = app(CalculadoraFovissste::class)->calcular([
+            'modalidad' => 'activo', 'esquema' => 'uma', 'sueldo_base_mensual' => $sueldo,
+            'subcuenta' => $subcuenta, 'tasa' => $tasa, 'plazo' => max(1, $plazoDisponible),
+        ]);
 
         return [
             'tipo'             => 'Crédito Tradicional FOVISSSTE',
             'elegible'         => empty($errores),
             'errores'          => $errores,
-            'monto_credito'    => $montoCredito,
+            'monto_credito'    => $r['monto_credito'],
             'subcuenta'        => $subcuenta,
-            'valor_inmueble'   => $valorInmueble,
-            'mensualidad'      => $mensualidad,
-            'tasa_anual'       => $tasa * 100,
+            'valor_inmueble'   => $r['valor_vivienda'],
+            'mensualidad'      => $r['mensualidad'],
+            'tasa_anual'       => $tasa,
             'plazo_años'       => $plazoDisponible,
-            'pago_max_mensual' => $pagoMaxMensual,
-            'honorarios'       => $honorarios,
+            'pago_max_mensual' => $r['pago_maximo_mensual'],
+            'honorarios'       => $r['monto_credito'] * self::HONORARIOS_DEFAULT,
             'notas'            => [
-                "UMA del trabajador: " . number_format($umasTrabajador, 2) . " veces",
-                "Tasa de interés anual: " . ($tasa * 100) . "%",
+                'Sueldo base de cotización: ' . self::fmt($sueldo) . ' al mes',
+                'Pago máximo 35 % (30 % nómina + 5 % subcuenta): ' . self::fmt($r['pago_maximo_mensual']),
+                "Tasa sugerida: {$tasa} % anual (rango oficial 2 %–6 %)",
                 "Plazo: {$plazoDisponible} años",
-                "30% sueldo para mensualidad: $" . number_format($pagoMaxMensual, 2),
-                "Tope 954 UMA: $" . number_format($topeUma, 2, '.', ','),
+                'Tope 520 UMA: ' . self::fmt($r['tope']),
+                ...$r['avisos'],
             ],
         ];
     }
@@ -257,44 +241,33 @@ class SimuladorPrecalificacion extends Page implements HasForms
         if ($edad > 74) $errores[] = 'Edad máxima para crédito Pensionados: 74 años.';
         if ($pension < 1) $errores[] = 'Ingresa el monto de la pensión mensual.';
 
-        $pagoMaxMensual = $pension * self::PORCENTAJE_PAGO;
         $plazo = min(self::PLAZO_PENSIONADOS, 74 - $edad);
         if ($plazo < 3) $errores[] = "Con {$edad} años el plazo disponible es solo {$plazo} años.";
 
-        $tasa        = 0.04;
-        $tasaMensual = $tasa / 12;
-        $n           = $plazo * 12;
-
-        $montoCapacidad = ($n > 0 && $tasaMensual > 0)
-            ? $pagoMaxMensual * (1 - pow(1 + $tasaMensual, -$n)) / $tasaMensual
-            : 0;
-
-        $montoCredito  = min($montoCapacidad, self::TOPE_PENSIONADOS);
-        $valorInmueble = $montoCredito + $subcuenta;
-        $mensualidad   = ($tasaMensual > 0 && $n > 0)
-            ? $montoCredito * $tasaMensual / (1 - pow(1 + $tasaMensual, -$n))
-            : 0;
-        $honorarios = $montoCredito * self::HONORARIOS_DEFAULT;
+        // Mismo cálculo que la app: 20 % de la pensión
+        $tasa = 4.0;
+        $r = app(CalculadoraFovissste::class)->calcular([
+            'modalidad' => 'pensionado', 'esquema' => 'uma', 'pension_mensual' => $pension,
+            'subcuenta' => $subcuenta, 'tasa' => $tasa, 'plazo' => max(1, $plazo),
+        ]);
 
         return [
             'tipo'            => 'Crédito Pensionados FOVISSSTE',
             'elegible'        => empty($errores),
             'errores'         => $errores,
-            'monto_credito'   => $montoCredito,
+            'monto_credito'   => $r['monto_credito'],
             'subcuenta'       => $subcuenta,
-            'valor_inmueble'  => $valorInmueble,
-            'mensualidad'     => $mensualidad,
-            'tasa_anual'      => $tasa * 100,
+            'valor_inmueble'  => $r['valor_vivienda'],
+            'mensualidad'     => $r['mensualidad'],
+            'tasa_anual'      => $tasa,
             'plazo_años'      => $plazo,
-            'pago_max_mensual'=> $pagoMaxMensual,
-            'honorarios'      => $honorarios,
+            'pago_max_mensual'=> $r['pago_maximo_mensual'],
+            'honorarios'      => $r['monto_credito'] * self::HONORARIOS_DEFAULT,
             'notas'           => [
-                "Pensión mensual: $" . number_format($pension, 2),
-                "30% para mensualidad: $" . number_format($pagoMaxMensual, 2),
+                'Pensión mensual: ' . self::fmt($pension),
+                '20 % de la pensión para la mensualidad: ' . self::fmt($r['pago_maximo_mensual']),
                 "Plazo: {$plazo} años",
-                $pension >= 32200.60
-                    ? "Pensión suficiente para monto máximo"
-                    : "Pensión menor al ideal ($32,200.60) — monto reducido",
+                'Tope (por confirmar): ' . self::fmt($r['tope']),
             ],
         ];
     }
