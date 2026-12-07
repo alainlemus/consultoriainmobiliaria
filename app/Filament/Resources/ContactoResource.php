@@ -668,7 +668,9 @@ class ContactoResource extends Resource
 
     public static function getRelations(): array
     {
-        return [];
+        return [
+            ContactoResource\RelationManagers\SimulacionesRelationManager::class,
+        ];
     }
 
     public static function getPages(): array

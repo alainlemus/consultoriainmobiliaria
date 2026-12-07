@@ -48,6 +48,12 @@ Route::get(
     [DocumentoController::class, 'descargar']
 )->middleware('signed')->name('api.documentos.descargar');
 
+// Miniatura de una página de un PDF con varios documentos (URL firmada, 30 min)
+Route::get(
+    '/pdf-combinado/{cargaId}/paginas/{pagina}',
+    [\App\Http\Controllers\Api\V1\PdfCombinadoController::class, 'miniatura']
+)->middleware('signed')->whereNumber(['cargaId', 'pagina'])->name('api.pdf-combinado.miniatura');
+
 // ── Foto de visita con URL firmada (1 hora) ────────────────────────────────
 Route::get(
     '/ubicaciones/fotos/{fotoId}',
@@ -116,6 +122,14 @@ Route::prefix('v1')->group(function () {
         Route::post('/contactos/{id}/foto', [ContactoController::class, 'uploadFoto']);
         Route::post('/contactos/{id}/simulador-screenshot', [ContactoController::class, 'uploadSimuladorScreenshot']);
 
+        // Simulador de crédito FOVISSSTE (mismo cálculo que el panel)
+        Route::get('/simulador/parametros', [\App\Http\Controllers\Api\V1\SimuladorController::class, 'parametros']);
+        Route::post('/simulador/talon', [\App\Http\Controllers\Api\V1\SimuladorController::class, 'talon'])->middleware('throttle:20,1');
+        Route::post('/simulador/calcular', [\App\Http\Controllers\Api\V1\SimuladorController::class, 'calcular']);
+        Route::post('/simulaciones', [\App\Http\Controllers\Api\V1\SimuladorController::class, 'guardar']);
+        Route::put('/simulaciones/{id}/prospecto', [\App\Http\Controllers\Api\V1\SimuladorController::class, 'vincular']);
+        Route::get('/contactos/{id}/simulaciones', [\App\Http\Controllers\Api\V1\SimuladorController::class, 'delProspecto']);
+
         // Expedientes
         Route::get('/expedientes', [ExpedienteController::class, 'index']);
         Route::post('/expedientes', [ExpedienteController::class, 'store']);
@@ -172,6 +186,8 @@ Route::prefix('v1')->group(function () {
         // Documentos
         Route::get('/expedientes/{expedienteId}/documentos', [DocumentoController::class, 'index']);
         Route::post('/expedientes/{expedienteId}/documentos', [DocumentoController::class, 'store']);
+        Route::post('/expedientes/{expedienteId}/documentos/pdf-combinado', [\App\Http\Controllers\Api\V1\PdfCombinadoController::class, 'analizar'])->middleware('throttle:10,1');
+        Route::post('/expedientes/{expedienteId}/documentos/pdf-combinado/{cargaId}/confirmar', [\App\Http\Controllers\Api\V1\PdfCombinadoController::class, 'confirmar']);
         Route::get('/expedientes/{expedienteId}/documentos/{documentoId}/ver', [DocumentoController::class, 'ver']);
         Route::delete('/expedientes/{expedienteId}/documentos/{documentoId}', [DocumentoController::class, 'destroy']);
         Route::post('/expedientes/{expedienteId}/documentos/{documentoId}/reemplazar', [DocumentoController::class, 'reemplazar']);

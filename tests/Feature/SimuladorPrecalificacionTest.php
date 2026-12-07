@@ -98,8 +98,9 @@ class SimuladorPrecalificacionTest extends TestCase
             0.01
         );
 
-        // Mensualidad ≤ 30% del sueldo
-        $this->assertLessThanOrEqual(20000 * 0.30 + 0.01, $resultado['mensualidad']);
+        // Mensualidad ≤ 35 % del sueldo base (30 % nómina + 5 % subcuenta), igual que la SOFOM
+        $this->assertLessThanOrEqual(20000 * 0.35 + 0.01, $resultado['mensualidad']);
+        $this->assertEqualsWithDelta(20000 * 0.35, $resultado['pago_max_mensual'], 0.01);
 
         // Honorarios = 8% del monto crédito
         $this->assertEqualsWithDelta(
@@ -152,6 +153,9 @@ class SimuladorPrecalificacionTest extends TestCase
 
         // Plazo = min(20, 74-55) = 19
         $this->assertSame(19, $resultado['plazo_años']);
+
+        // Pensionados: 20 % de la pensión
+        $this->assertEqualsWithDelta(35000 * 0.20, $resultado['pago_max_mensual'], 0.01);
     }
 
     public function test_pensionados_rechaza_edad_menor_47(): void

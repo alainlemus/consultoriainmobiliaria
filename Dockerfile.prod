@@ -20,6 +20,7 @@ RUN apk add --no-cache \
     icu-dev \
     imagemagick-dev \
     imagemagick \
+    ghostscript \
     libjpeg-turbo-dev \
     libwebp-dev \
     autoconf \
