@@ -13,6 +13,16 @@ estas notas. Fuera de producción la versión se muestra como `vX.Y.Z-dev · com
 
 La app móvil tiene su propio versionado en su repositorio (`app-consultoriainmobiliaria`).
 
+## [1.19.0] - 2026-12-07
+
+### Agregado
+- Formulario del QR: mientras la app no esté publicada en Google Play, quien tiene Android deja en la página de «¡Listo!» el correo de su cuenta de Google Play para recibir el enlace de descarga. A los super admin les llega un aviso en la campana.
+- CRM → Acceso Android: lista de esas personas, con su prospecto y el asesor del QR, y un botón «Enviar enlace» (uno por uno o varios a la vez) que les manda por correo el enlace de la prueba de Google Play con instrucciones para instalar. Muestra un contador de pendientes en el menú.
+- Ajustes → App móvil: campo «Enlace de prueba de Google Play» para el enlace que se envía.
+
+### Cambiado
+- La página de «¡Listo!» del QR muestra solo la tienda del celular: App Store en iPhone, Google Play en Android y las dos en computadora. En cuanto se ponga la URL real de Google Play en Ajustes → App móvil, en Android aparece el botón de descarga normal en lugar del formulario del correo.
+
 ## [1.18.1] - 2026-11-18
 
 ### Corregido

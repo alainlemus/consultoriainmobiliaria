@@ -22,24 +22,47 @@
 
   <h2 style="margin-top:26px; font-size:17px;">Sigue tu trámite desde la app</h2>
   <p class="muted">Ahí ves el avance, subes tus documentos y hablas con tu asesor.</p>
-  @if ($playStore)
-    <a class="btn btn-oscuro" href="{{ $playStore }}">Descargar en Google Play</a>
-  @endif
-  @if ($appStore)
+  {{-- En el celular solo su tienda; en computadora (otro) las dos. --}}
+  @php
+    $verIos     = in_array($plataforma, ['ios', 'otro'], true);
+    $verAndroid = in_array($plataforma, ['android', 'otro'], true);
+  @endphp
+  @if ($verIos && $appStore)
     <a class="btn btn-oscuro" href="{{ $appStore }}">Descargar en App Store</a>
-  @endif
-  @if (! $playStore && ! $appStore)
+  @elseif ($plataforma === 'ios')
     <a class="btn btn-oscuro" href="{{ route('descargar.app', ['codigo' => $qr->codigo]) }}">Descargar la app</a>
+  @endif
+  @if ($verAndroid && $playStore)
+    <a class="btn btn-oscuro" href="{{ $playStore }}">Descargar en Google Play</a>
+  @elseif ($verAndroid)
+    {{-- Aún no está publicada en Google Play: pedimos el correo para darlo de alta y mandarle el enlace. --}}
+    <div style="margin-top:18px; background:#fdf9f0; border:1px solid #e8d9a8; border-radius:12px; padding:14px;">
+      @if ($androidListo)
+        <div class="ok">¡Gracias! Te enviaremos a tu correo el enlace para descargar la app en tu Android.</div>
+      @else
+        <div style="font-weight:700;">{{ $plataforma === 'otro' ? '¿Tienes Android?' : 'La app para Android' }}</div>
+        <p class="muted" style="margin:6px 0 0;">Escribe el correo de tu cuenta de Google Play (el que usas en tu celular, normalmente termina en @gmail.com). Te damos acceso y te enviamos el enlace de descarga.</p>
+        @error('email_play')
+          <div class="error" style="margin-top:10px;">{{ $message }}</div>
+        @enderror
+        <form method="post" action="{{ route('qr.android', ['codigo' => $qr->codigo]) }}">
+          @csrf
+          <label for="email_play">Correo de Google Play</label>
+          <input id="email_play" type="email" name="email_play" value="{{ old('email_play', $contacto?->email) }}" required autocomplete="email" placeholder="tucorreo@gmail.com">
+          <button class="btn btn-oro" type="submit">Enviarme el enlace</button>
+        </form>
+      @endif
+    </div>
   @endif
 
   @if ($cuentaLista)
     <div class="ok" style="margin-top:18px;">Tu cuenta quedó lista. Descarga la app y entra con tu correo y contraseña: tu asesor ya aparece ahí.</div>
   @elseif ($contacto)
-    <details {{ $errors->any() ? 'open' : '' }}>
+    <details {{ $errors->hasAny(['email', 'password']) ? 'open' : '' }}>
       <summary>Crear mi contraseña para entrar a la app (opcional)</summary>
       <p class="muted" style="margin-top:8px;">Si prefieres, también puedes crear tu cuenta después, desde la app, con este mismo teléfono.</p>
-      @if ($errors->any())
-        <div class="error">{{ $errors->first() }}</div>
+      @if ($errors->hasAny(['email', 'password']))
+        <div class="error">{{ $errors->first('email') ?: $errors->first('password') }}</div>
       @endif
       <form method="post" action="{{ route('qr.cuenta', ['codigo' => $qr->codigo]) }}">
         @csrf
