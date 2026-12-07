@@ -5,6 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Acreditado;
 use App\Models\CodigoQr;
 use App\Models\Contacto;
+use App\Models\EscaneoQr;
+use App\Models\SolicitudAndroid;
+use App\Models\User;
+use App\Notifications\SolicitudAndroidNueva;
 use App\Services\AsignacionAsesorQr;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -84,10 +88,51 @@ class QrProspectoController extends Controller
         return view('qr.gracias', [
             'qr'          => $qr,
             'contacto'    => $contacto,
+            // android | ios | otro: en el celular solo se muestra su tienda; en computadora, ambas
+            'plataforma'  => EscaneoQr::plataformaDesde($request->userAgent()),
             'playStore'   => $qr->urlPlayStore(),
             'appStore'    => CodigoQr::urlAppStore(),
             'cuentaLista' => (bool) $request->session()->get('qr_cuenta_lista'),
+            'androidListo' => (bool) $request->session()->get('qr_android_listo'),
         ]);
+    }
+
+    /**
+     * Mientras la app no está publicada en Google Play: la persona con Android deja
+     * el correo de su cuenta de Google para que la demos de alta como tester y le
+     * mandemos el enlace desde el panel (CRM → Acceso Android).
+     */
+    public function android(Request $request, string $codigo)
+    {
+        $qr = CodigoQr::buscarActivo($codigo);
+        abort_unless($qr, 404);
+
+        $data = $request->validate([
+            'email_play' => ['required', 'email', 'max:150'],
+        ], [
+            'email_play.required' => 'Escribe el correo de tu cuenta de Google Play.',
+            'email_play.email'    => 'Ese correo no parece válido.',
+        ]);
+
+        $email    = strtolower(trim($data['email_play']));
+        $contacto = Contacto::find($request->session()->get($this->claveSesion($qr)));
+
+        // Si ya lo pidió y sigue pendiente, no se duplica ni se vuelve a avisar.
+        $solicitud = SolicitudAndroid::pendientes()->where('email', $email)->first();
+        if (! $solicitud) {
+            $solicitud = SolicitudAndroid::create([
+                'email'        => $email,
+                'contacto_id'  => $contacto?->id,
+                'codigo_qr_id' => $qr->id,
+            ]);
+
+            User::role('super_admin')->where('activo', true)->get()
+                ->each(fn (User $admin) => $admin->notify(new SolicitudAndroidNueva($solicitud)));
+        }
+
+        $request->session()->flash('qr_android_listo', true);
+
+        return redirect()->route('qr.gracias', ['codigo' => $qr->codigo]);
     }
 
     /** Opcional en la página de gracias: crear la contraseña para entrar a la app ya ligado al asesor. */

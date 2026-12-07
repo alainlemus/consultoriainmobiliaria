@@ -92,6 +92,7 @@ Route::get('/qr/{codigo}',          [QrProspectoController::class, 'formulario']
 Route::post('/qr/{codigo}',         [QrProspectoController::class, 'store'])->middleware('throttle:5,1')->name('qr.formulario.store');
 Route::get('/qr/{codigo}/gracias',  [QrProspectoController::class, 'gracias'])->name('qr.gracias');
 Route::post('/qr/{codigo}/cuenta',  [QrProspectoController::class, 'cuenta'])->middleware('throttle:5,1')->name('qr.cuenta');
+Route::post('/qr/{codigo}/android', [QrProspectoController::class, 'android'])->middleware('throttle:5,1')->name('qr.android');
 
 // Descargas del QR para imprenta (panel, autenticado)
 Route::middleware(['web', 'auth'])->prefix('admin/qr-asesor')->name('qr.asesor.')->group(function () {

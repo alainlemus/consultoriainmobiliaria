@@ -32,6 +32,7 @@ class AppMovilSettings extends Page
             // actualizar aquí en cuanto se suba a producción.
             'app_store_url'  => setting('app_store_url', 'https://google.com.mx'),
             'play_store_url' => setting('play_store_url', 'https://google.com.mx'),
+            'play_testing_url' => setting('play_testing_url', \App\Models\SolicitudAndroid::URL_PRUEBA_DEFAULT),
             'screenshot_login_ios'      => setting('screenshot_login_ios'),
             'screenshot_cliente_android' => setting('screenshot_cliente_android'),
             'apple_team_id'   => setting('apple_team_id', '7CKS7PY2UG'),
@@ -72,6 +73,15 @@ class AppMovilSettings extends Page
                                 'required' => 'La URL de Google Play es obligatoria.',
                                 'url'      => 'Debe ser una URL válida.',
                             ]),
+
+                        Forms\Components\TextInput::make('play_testing_url')
+                            ->label('Enlace de prueba de Google Play (mientras no esté publicada)')
+                            ->url()
+                            ->required()
+                            ->prefix('🧪')
+                            ->maxLength(255)
+                            ->columnSpanFull()
+                            ->helperText('Mientras «Google Play (Android)» tenga la URL genérica, el formulario del QR pide el correo de Google Play a quien tiene Android (CRM → Acceso Android) y este es el enlace que se le envía. Play Console → Probar y lanzar → Prueba → (tu canal) → Testers → «Copiar vínculo». En cuanto pongas la URL real de Google Play, el formulario muestra el botón de descarga normal.'),
                     ])->columns(2),
 
                 \Filament\Schemas\Components\Section::make('Capturas de pantalla')
