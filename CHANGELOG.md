@@ -13,6 +13,28 @@ estas notas. Fuera de producción la versión se muestra como `vX.Y.Z-dev · com
 
 La app móvil tiene su propio versionado en su repositorio (`app-consultoriainmobiliaria`).
 
+## [1.21.0] - 2026-12-07
+
+### Agregado
+- Configuración CRM → Simulador FOVISSSTE: los parámetros del simulador se editan desde el panel (descuento al trabajador, aportación de la dependencia, descuento a pensionados, plazos, topes y rangos de tasa por esquema y programa). La app y el panel calculan con esos valores al momento; la UMA se sigue editando en Configuración CRM → UMA.
+- Simulador: programa FOVISSSTE Mujeres, con tasa sugerida del 3.5 %.
+- Simulaciones guardadas sin internet desde la app: se reciben por la sincronización, sueltas, ligadas a un prospecto, junto con un prospecto creado sin señal, o después en un prospecto que también se creó sin señal (se liga solo cuando ese prospecto se sube). Requiere app 2.13.1.
+- Simulador: crédito conyugal INFONAVIT + FOVISSSTE. FOVISSSTE presta el 100 %; al crédito INFONAVIT del cónyuge (de su precalificación) se le resta la parte que va a escrituras, con porcentaje editable en el panel (5 % mientras la SOFOM lo confirma).
+- Simulador: revisión de liquidez por plaza. El neto del talón debe alcanzar para el descuento quincenal; si no, avisa que revise sus préstamos o descuentos vigentes. El lector de talones también saca el importe neto.
+
+### Cambiado
+- Simulador, con las reglas que confirmó la SOFOM: el descuento al trabajador es el 30 % del sueldo base en cada plaza activa, en dos descuentos quincenales (el 5 % que aporta la dependencia se suma para calcular el monto). Pensionados: 20 % de la pensión y crédito a 20 años. Para trabajadores activos ya no hay límite de edad (antes el panel los rechazaba después de los 70 y recortaba el plazo).
+- Si el archivo trae varios talones, se usa el último talón de pago (por el periodo de pago).
+- PDF con varios documentos: el análisis es más rápido con páginas escaneadas (se convierten todas en una sola pasada y se leen con Google Vision en paralelo); el PDF real de 16 páginas tarda unos 5 segundos.
+- PDF con varios documentos: las miniaturas duran 2 horas (antes 30 min) y se aceptan todas las secciones del checklist (por ejemplo «trámite»).
+- El resultado explica que el monto es estimado (el oficial lo da FOVISSSTE al inscribir), que normalmente se paga en 15 a 18 años porque el crédito está en UMAs, que la subcuenta de vivienda se suma al crédito y que escrituras, avalúo y la comisión de la SOFOM los paga el cliente aparte.
+
+### Corregido
+- Al sincronizar desde la app sin señal, un prospecto con una simulación inválida ya no se crea varias veces; y si un lote se reenvía tras perder la respuesta, lo que ya se guardó no se duplica.
+- El servidor recorta el plazo igual que la app en lugar de rechazar la simulación; un talón con solo el neto, sin seguros, ya no da un crédito de $0.
+- PDF con varios documentos: confirmar dos veces seguidas (doble toque o reintento por mala señal) ya no duplica documentos; si falla a medias no quedan archivos sueltos; y los PDF analizados que no se confirman se borran solos al día siguiente.
+- Parámetros del simulador: la tasa sugerida debe estar entre la mínima y la máxima, y los topes deben ser mayores que cero.
+
 ## [1.20.0] - 2026-12-07
 
 ### Agregado
