@@ -2,7 +2,9 @@
     $fotos = $getRecord()->fotos ?? collect();
 @endphp
 
-@if($fotos->isEmpty())
+@if($fotos->isEmpty() && $getRecord()->fotos_depuradas_en)
+    <span class="text-gray-400 text-xs italic" title="Se borraron por antigüedad; el anuncio queda como histórico">Fotos depuradas el {{ $getRecord()->fotos_depuradas_en->format('d/m/Y') }}</span>
+@elseif($fotos->isEmpty())
     <span class="text-gray-400 text-xs italic">Sin fotos</span>
 @else
     @php
