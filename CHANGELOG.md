@@ -13,6 +13,12 @@ estas notas. Fuera de producción la versión se muestra como `vX.Y.Z-dev · com
 
 La app móvil tiene su propio versionado en su repositorio (`app-consultoriainmobiliaria`).
 
+## [1.22.0] - 2026-12-07
+
+### Agregado
+- Anuncios: las fotos de los anuncios colocados hace más de 3 meses se borran solas cada noche para no llenar el servidor. El anuncio se queda como histórico (ubicación, tipo, asesor y fechas), se marca como retirado y en el panel muestra «Fotos depuradas el dd/mm/aaaa». Las fotos de ubicaciones de prospectos no se tocan.
+- Panel → Anuncios → «Vida de las fotos» (solo super_admin): cambia los meses que se guardan las fotos (0 = no borrar nunca) y muestra cuántos anuncios ya pasaron ese tiempo.
+
 ## [1.21.0] - 2026-12-07
 
 ### Agregado
