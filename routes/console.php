@@ -47,6 +47,9 @@ Schedule::command('vehiculos:revisar')->everyFiveMinutes();
 // PDF con varios documentos que se analizaron y nunca se confirmaron: se borran a diario
 Schedule::command('cargas-pdf:limpiar')->dailyAt('03:30');
 
+// Fotos de anuncios con más de N meses (Anuncios → «Vida de las fotos»): se borran y el anuncio queda como histórico
+Schedule::command('anuncios:depurar-fotos')->dailyAt('03:45');
+
 // ── Actualización automática de la UMA ────────────────────────────────────
 // La UMA se publica el 1 de febrero. Corremos el cron todos los martes
 // de enero y febrero para garantizar que capturamos la actualización
